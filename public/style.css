@@ -33,3 +33,4 @@ tr.cl{cursor:pointer}tr.cl:hover{background:var(--bg)}
 .fb{background:#fff7d6;color:#161a22;padding:8px;border-radius:6px}
 .fl{max-height:220px;overflow:auto;margin-top:6px}
 button:disabled{opacity:.45;cursor:not-allowed}
+.ns .qt,.ns .bt{user-select:text;-webkit-user-select:text}

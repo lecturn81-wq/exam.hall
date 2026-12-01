@@ -297,7 +297,7 @@ ${r.qs.map((q, i) => q.t === "ti" ? `<h3 style="margin:18px 4px 4px;white-space:
 function intro(token, t, answers, who) {
   clean();
   app.innerHTML = `<div class=card><h2>${e(t.title)}</h2><p class=m>${e(who)} · ${nreal(t.qs)} questions · ${t.qs.reduce((a, q) => a + q.pts, 0)} marks${t.limit ? ` · ⏱ ${t.limit} minutes` : ""}</p>
-<ul>${t.limit ? `<li><b>Time limit: ${t.limit} minutes.</b> The timer starts when you press the button and the test submits itself at zero.</li>` : ""}${t.deadline && !t.limit ? `<li>This test closes automatically; a countdown is shown at the top.</li>` : ""}<li>The test opens in full screen.</li><li>Switching tabs/windows, leaving full screen, resizing the window, pasting, and long pauses are <b>recorded and shown to your teacher</b>.</li><li>Copy and paste are disabled. Answers save automatically.</li></ul><button id=go style="width:100%">${Object.keys(answers).length ? "Continue test" : "Start test"}</button></div>`;
+<ul>${t.limit ? `<li><b>Time limit: ${t.limit} minutes.</b> The timer starts when you press the button and the test submits itself at zero.</li>` : ""}${t.deadline && !t.limit ? `<li>This test closes automatically; a countdown is shown at the top.</li>` : ""}<li>The test opens in full screen.</li><li>Switching tabs/windows, leaving full screen, resizing the window, pasting text from outside the test, and long pauses are <b>recorded and shown to your teacher</b>.</li><li>You can copy and paste <b>inside this test</b> (your own answers and the question text), but text copied from anywhere else cannot be pasted. Answers save automatically.</li></ul><button id=go style="width:100%">${Object.keys(answers).length ? "Continue test" : "Start test"}</button></div>`;
   $("go").onclick = async () => {
     try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); } catch (_) {}
     try {
@@ -364,21 +364,45 @@ function run(token, t, answers) {
   q$.oninput = ev => {
     const d = ev.target.dataset; if (!d.w) return;
     const v = ev.target.value, add = v.length - (lens[d.i] ?? 0); lens[d.i] = v.length;
-    if (add > 40) flag("Large text insertion", add + " characters at once");
+    if (add > 40 && !pasteOk) flag("Large text insertion", add + " characters at once"); pasteOk = false;
     setA(+d.i, v);
   };
   q$.onclick = ev => { const b = ev.target.closest("button[data-mv]"); if (b) mv(+b.dataset.qi, +b.dataset.p, +b.dataset.p + Number(b.dataset.mv)); };
-  let from = null;
-  q$.ondragstart = ev => { const r = ev.target.closest(".dr"); if (r) { from = r.dataset; try { ev.dataTransfer.setData("text/plain", "x") } catch (_) {} } };
+  let from = null, inner = "", pasteOk = false, dragTxt = "";
+  q$.ondragstart = ev => { const el = ev.target.nodeType === 1 ? ev.target : ev.target.parentElement, r = el && el.closest(".dr"); if (r) { from = r.dataset; try { ev.dataTransfer.setData("text/plain", "x") } catch (_) {} } else dragTxt = selText(); };
   q$.ondragover = ev => { if (ev.target.closest(".dr")) ev.preventDefault(); };
   q$.ondrop = ev => {
-    if (ev.target.closest("textarea")) { ev.preventDefault(); flag("Paste attempt", "text dropped in"); return; }
+    if (ev.target.closest("textarea")) {
+      let txt = ""; try { txt = ev.dataTransfer.getData("text") || ""; } catch (_) {}
+      if (dragTxt && txt && norm(txt) === norm(dragTxt)) { dragTxt = ""; pasteOk = true; setTimeout(() => pasteOk = false, 300); return; }   // text dragged from inside the test: allowed
+      ev.preventDefault(); flag("Paste attempt", "text dropped in from outside the test"); return;
+    }
     const r = ev.target.closest(".dr"); if (r && from && from.qi === r.dataset.qi) { ev.preventDefault(); mv(+from.qi, +from.p, +r.dataset.p); } from = null;
   };
-  /* copy / paste */
-  const onPaste = ev => { if (!live) return; ev.preventDefault(); let n = 0; try { n = (ev.clipboardData.getData("text") || "").length; } catch (_) {} flag("Paste attempt", n ? n + " characters" : undefined); toast("Pasting is disabled. This attempt was recorded."); };
-  const onCopy = ev => { if (!live) return; ev.preventDefault(); flag("Copy or cut attempt"); };
-  const onCtx = ev => { if (live) ev.preventDefault(); };
+  /* copy / paste: allowed INSIDE the test only. Text copied from the test (answer boxes, question text, word bank) is remembered
+     in `inner`; a paste is accepted only if the clipboard text matches it, so anything copied from another site/app is blocked. */
+  const norm = s => String(s || "").replace(/\s+/g, " ").trim();
+  const inAns = el => !!(el && el.closest && el.closest("textarea[data-w]"));
+  const selText = () => {
+    const a = document.activeElement;
+    if (a && a.matches && a.matches("textarea[data-w]")) return a.value.slice(a.selectionStart, a.selectionEnd);
+    const g = getSelection(); if (!g || g.isCollapsed || !g.anchorNode || !g.focusNode) return "";
+    const el = n => n.nodeType === 1 ? n : n.parentElement, x = el(g.anchorNode), y = el(g.focusNode);
+    return x && y && q$.contains(x) && q$.contains(y) ? g.toString() : "";
+  };
+  const onPaste = ev => {
+    if (!live) return;
+    let txt = ""; try { txt = ev.clipboardData.getData("text") || ""; } catch (_) {}
+    if (inAns(ev.target) && inner && txt && norm(txt) === norm(inner)) { pasteOk = true; setTimeout(() => pasteOk = false, 300); return; }   // came from inside the test
+    ev.preventDefault(); flag("Paste attempt", "from outside the test" + (txt ? ", " + txt.length + " characters" : ""));
+    toast("You can only paste text copied from inside this test. This attempt was recorded.");
+  };
+  const onCopy = ev => {
+    if (!live) return;
+    const s = selText(); if (norm(s)) { inner = s; return; }                      // copying/cutting from inside the test is fine
+    ev.preventDefault(); if (getSelection().toString()) flag("Copy or cut attempt");
+  };
+  const onCtx = ev => { if (live && !inAns(ev.target)) ev.preventDefault(); };
   document.addEventListener("paste", onPaste); document.addEventListener("copy", onCopy); document.addEventListener("cut", onCopy); document.addEventListener("contextmenu", onCtx);
   /* leaving the page: every loss of focus is logged (even ~1 second), with how long the student was away */
   const vis = () => { document.hidden ? leave("Left the test tab") : back(); };

@@ -50,7 +50,7 @@ or ask students to use a unique name. (Lookups are rate-limited per IP.)
 
 **Stricter cheating signals** (all shown to the teacher as flags with times; they are *hints, not proof*):
 - window/tab/focus loss — even a ~1 second loss is logged, and the time the student was away is added ("away 4s")
-- pasted text — paste is still blocked, but every attempt is logged with how many characters. Copy/cut attempts and text dropped into an answer are logged too
+- pasted text — students can copy/cut/paste **inside the test** (their own answers, question text, word bank). Text copied from anywhere else (other sites, apps, documents) is blocked when pasted, and each attempt is logged with how many characters. Copy attempts outside the test and text dropped in from outside are logged too
 - large text insertions (40+ characters appearing at once)
 - long pauses (3+ minutes with no keyboard/mouse/touch activity, logged when the student returns)
 - window resizes (ignores full-screen changes, and phone keyboards)
